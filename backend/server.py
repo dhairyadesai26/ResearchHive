@@ -16,18 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database.session import get_db, async_session_maker
 from database.models import ResearchRun
 
-def get_user_id(authorization: str = Header(None, alias="Authorization"), token: str = None):
-    print(f"DEBUG AUTH: received authorization header: '{authorization}', token param: '{token}'")
-    if authorization and authorization.lower().startswith("bearer "):
-        token = authorization.split(" ")[1]
-        
-    if not token:
-        print("DEBUG AUTH: Token is empty or None")
+def get_user_id(authorization: str = Header(None, alias="Authorization")):
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
         raise HTTPException(status_code=401, detail="Unauthorized (no token)")
         
     parts = token.split(".")
     if len(parts) != 3:
-        print(f"DEBUG AUTH: Token has {len(parts)} parts, expected 3")
         raise HTTPException(status_code=401, detail=f"Invalid token (parts: {len(parts)})")
     
     payload_b64 = parts[1]
@@ -38,12 +33,10 @@ def get_user_id(authorization: str = Header(None, alias="Authorization"), token:
         payload = json.loads(payload_json)
         sub = payload.get("sub")
         if not sub:
-            print("DEBUG AUTH: No 'sub' in payload")
             raise HTTPException(status_code=401, detail="Unauthorized (no sub)")
         return sub
-    except Exception as e:
-        print(f"DEBUG AUTH: Exception during decode: {e}")
-        raise HTTPException(status_code=401, detail=f"Invalid token encoding: {str(e)}")
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=401, detail="Invalid token encoding")
 
 app = FastAPI(
     title="ResearchHive",
